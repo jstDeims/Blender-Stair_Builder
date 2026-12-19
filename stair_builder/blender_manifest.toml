@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+
+id = "stair_builder"
+version = "1.10.2"
+name = "Stair Builder"
+tagline = "Editable flat, curved and circular stairs with viewport handles"
+maintainer = "JstDeims"
+type = "add-on"
+tags = ["Add Mesh", "Modeling"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
