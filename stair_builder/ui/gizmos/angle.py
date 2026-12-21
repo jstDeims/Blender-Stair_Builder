@@ -5,21 +5,14 @@ import bpy
 from bpy_extras import view3d_utils
 from mathutils import Matrix, Vector
 
-from . import sweep
-from .point_handle import _ball
+from ...controllers import drag
+from ...models import paths
+from .shapes import ball, ribbon
 
 RADIUS = 1.5  # beyond the arrows of the point it surrounds, in screen-sized units
 PROPERTY = {"start": "start_bend", "end": "end_bend"}
 
 
-def _band(points, side, half=0.012):
-    """Triangles of a flat ribbon through `points`, widened along `side(point)`."""
-    triangles = []
-    for a, b in zip(points, points[1:]):
-        a0, a1 = a - side(a) * half, a + side(a) * half
-        b0, b1 = b - side(b) * half, b + side(b) * half
-        triangles += [a0, b0, b1, a0, b1, a1]
-    return triangles
 
 
 def _around(angle):
@@ -33,12 +26,12 @@ class STAIR_GT_angle(bpy.types.Gizmo):
 
     def setup(self):
         self.value = 0.0
-        arc = [_around(sweep.MAX_BEND * (i / 24.0 - 1.0)) * RADIUS for i in range(49)]
-        self.ring = self.new_custom_shape('TRIS', _band(arc, lambda p: p.normalized()))
-        self.spoke = self.new_custom_shape('TRIS', _band(
+        arc = [_around(paths.MAX_BEND * (i / 24.0 - 1.0)) * RADIUS for i in range(49)]
+        self.ring = self.new_custom_shape('TRIS', ribbon(arc, lambda p: p.normalized()))
+        self.spoke = self.new_custom_shape('TRIS', ribbon(
             [Vector((0.2, 0.0, 0.0)), Vector((RADIUS, 0.0, 0.0))],
             lambda p: Vector((0.0, 1.0, 0.0))))
-        self.knob = self.new_custom_shape('TRIS', _ball())
+        self.knob = self.new_custom_shape('TRIS', ball())
 
     def _draw(self, value, select_id=None):
         extra = {} if select_id is None else {"select_id": select_id}
@@ -70,8 +63,8 @@ class STAIR_GT_angle(bpy.types.Gizmo):
     def modal(self, context, event, tweak):
         stair = context.active_object.stair
         target = (event.mouse_region_x - self.grab[0], event.mouse_region_y - self.grab[1])
-        value = sweep.follow(self.value, target, lambda v: self._screen(context, v),
-                             -sweep.MAX_BEND, sweep.MAX_BEND, math.radians(3.0))
+        value = paths.follow(self.value, target, lambda v: self._screen(context, v),
+                             -paths.MAX_BEND, paths.MAX_BEND, math.radians(3.0))
         if value != self.value:
             self.value = value
             setattr(stair, PROPERTY[self.end], value)
@@ -82,11 +75,8 @@ class STAIR_GT_angle(bpy.types.Gizmo):
     def exit(self, context, cancel):
         stair = context.active_object.stair
         context.area.header_text_set(None)
-        if cancel:
-            setattr(stair, PROPERTY[self.end], self.initial)
-        elif abs(getattr(stair, PROPERTY[self.end]) - self.initial) > 1e-6:
-            bpy.ops.ed.undo_push(message="Stair Direction")
-        context.area.tag_redraw()
+        drag.finish(context, cancel, lambda: setattr(stair, PROPERTY[self.end], self.initial),
+                    abs(getattr(stair, PROPERTY[self.end]) - self.initial) > 1e-6, "Stair Direction")
 
 
 def register():

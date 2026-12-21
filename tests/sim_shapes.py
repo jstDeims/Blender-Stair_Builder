@@ -10,7 +10,8 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim_common import drag, expect, layout, log, look, override, px, run, shot, stair_builder, view
+from sim_common import (drag, expect, grips, layout, log, look, override, px, run, shot, stair_builder,
+                        step_pixels, view)
 
 
 def script():
@@ -64,7 +65,7 @@ def script():
     up = (obj.matrix_world.to_3x3() @ Vector((0, 1, 0))).normalized()
     middle = obj.matrix_world @ Vector((s.length / 2, s.curvature, 0))
     side = Vector((up.x, up.y)).normalized()
-    tip = px(middle) + side * gizmo * 0.9
+    tip = px(middle) + side * gizmo * 0.18
     before = s.curvature
     yield from drag([tip, tip + side * unit * 0.5])
     expect("curvature or width arrow", abs(stair().curvature - before - 0.5) < 0.06,
@@ -174,9 +175,9 @@ def script():
     # Distance arrow, outwards from the end; top view
     end = world("end")
     away = Vector((end.x - center.x, end.y - center.y)).normalized()
-    tip = px(end) + away * gizmo * 0.9
+    tip, along, _ = grips(bpy.data.objects[name])["inner_radius"]
     radius = stair().inner_radius
-    yield from drag([tip, tip + away * unit * 0.6])
+    yield from drag([tip, tip + along * unit * 0.6])
     expect("distance arrow", abs(stair().inner_radius - radius - 0.6) < 0.06, stair().inner_radius)
 
     # Margin arrow follows the curve
@@ -190,7 +191,7 @@ def script():
 
     def arrow_tip(metres):
         ahead = on_margin(metres + 0.05) - on_margin(metres)
-        return ahead.normalized() * gizmo * 0.85
+        return ahead.normalized() * gizmo * 0.18
 
     grip = arrow_tip(0.0)
     yield from drag([on_margin(m) + grip for m in (0.0, 0.5, 1.0, 1.5, 2.0)], "margin_curve")
@@ -205,23 +206,29 @@ def script():
     yield from drag([around(200, radius), around(200, radius + 1)], cancel=True)
     expect("ring cancel", abs(stair().inner_radius - radius) < 1e-4, stair().inner_radius)
 
+    # Seen from above, where nothing covers it.
+    yield 0.3
+    knob, along, _ = grips(bpy.data.objects[name])["steps"]
+    log("chevron at", knob, along)
+    shot("steps_chevron")
+    yield from drag([knob, knob + along * 3.0 * step_pixels(bpy.data.objects[name])])
+    expect("steps chevron", abs(stair().steps - 17) <= 1, stair().steps)
+    stair().steps = 14
+    yield 0.5
     look('FRONT', (0, 0, 2), 14)
     yield 0.8
     shot("circular_front")
     unit = (px((1, 0, 0)) - px((0, 0, 0))).x
     end, height, turns = world("end"), stair().height, stair().turns
-    tip = px(end) + Vector((0, gizmo * 0.9))
-    yield from drag([tip, tip + Vector((0, unit * 0.5))])
+    tip, along, _ = grips(bpy.data.objects[name])["height"]
+    yield from drag([tip, tip + along * unit * 0.5])
     expect("height arrow", abs(stair().height - height - 0.5) < 0.05 and abs(stair().turns - turns) < 1e-4,
-           stair().height)
-    knob = px(center + Vector((0, 0, layout.total_height(stair())))) + Vector((0, gizmo))
-    yield from drag([knob, knob + Vector((gizmo * 0.32, 0))])  # 0.1 for each step, at any zoom
-    expect("steps knob", stair().steps == 17, stair().steps)
+           "height", height, "->", stair().height, "turns", turns, "->", stair().turns)
     stair().use_column = True
     yield 0.5
-    for prop, z, sign in (("column_top", layout.total_height(stair()), 1), ("column_bottom", 0.0, -1)):
-        tip = px(center + Vector((0, 0, z))) + Vector((0, sign * gizmo * 0.9))
-        yield from drag([tip, tip + Vector((0, sign * unit * 0.6))])
+    for prop in ("column_top", "column_bottom"):
+        tip, along, _ = grips(bpy.data.objects[name])[prop]
+        yield from drag([tip, tip + along * unit * 0.6])
         expect(prop + " arrow", abs(getattr(stair(), prop) - 0.6) < 0.06, getattr(stair(), prop))
     shot("column_long")
     stair().column_auto = True

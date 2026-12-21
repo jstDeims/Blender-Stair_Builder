@@ -1,9 +1,12 @@
 """Editable flat, curved and circular stairs with viewport handles."""
 
-from . import angle_handle, arrow_handle, drag_handles, gizmos, operators, path_handle, point_handle, properties, step_handle, translations, ui
+from . import translations
+from .controllers import events
+from .models import properties
+from .operators import stair
+from .ui import gizmos, panel
 
-MODULES = (translations, properties, operators, step_handle, point_handle, arrow_handle, path_handle, angle_handle,
-           drag_handles, gizmos, ui)
+MODULES = (translations, properties, events, stair, gizmos, panel)
 
 
 def register():

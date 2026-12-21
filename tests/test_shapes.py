@@ -14,16 +14,16 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import stair_builder
-from stair_builder import layout
-from stair_builder.placement import Drag
-from stair_builder import sweep as curves
+from stair_builder.controllers.placement import Drag
+from stair_builder.models import layout, mesh as meshes
+from stair_builder.models import paths as curves
 
 checked = 0
 near = lambda a, b, e=1e-4: abs(a - b) < e
 
 
 def put(stair, **values):
-    with stair_builder.properties.batch(stair):
+    with meshes.batch(stair):
         for name, value in values.items():
             setattr(stair, name, value)
 
@@ -313,7 +313,7 @@ if old.endswith(".blend"):
     obj = bpy.data.objects["Stair"]
     before = [tuple(v.co) for v in obj.data.vertices]
     assert obj.stair.is_stair and obj.stair.shape == 'STRAIGHT' and obj.stair.steps == 7
-    stair_builder.properties.rebuild(obj)
+    meshes.rebuild(obj)
     assert before == [tuple(v.co) for v in obj.data.vertices]
     print("OLD FILE OK")
 

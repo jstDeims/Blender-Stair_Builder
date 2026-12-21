@@ -9,7 +9,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import stair_builder
-from stair_builder import geometry
+from stair_builder.models import geometry
 
 TYPES = ('SLAB', 'INVERTED', 'SOLID')
 checked = 0
@@ -101,7 +101,7 @@ for offset in (0.0, 0.2, 3.0):
 s.offset, s.margin_end = 0.2, 0
 
 # Step handle
-from stair_builder.properties import steps_after_drag
+from stair_builder.controllers.drag import steps_after_drag
 assert [steps_after_drag(10, d) for d in (0.0, 0.53, -0.3, -40, 40)] == [10, 15, 7, 1, 200]
 
 # Handles
@@ -152,9 +152,10 @@ view.language = "es"
 view.use_translate_interface = True
 assert bpy.app.translations.pgettext_iface("Length") == "Longitud"
 from stair_builder.translations import SPANISH
-for prop in stair_builder.properties.StairProperties.bl_rna.properties:
+for prop in stair_builder.models.properties.StairProperties.bl_rna.properties:
     if not prop.name.startswith(("handle_", "is_")) and prop.identifier not in (
-            "rna_type", "name", "margin_end", "sweep", "bezier_ready", "home"):
+            "rna_type", "name", "margin_end", "sweep", "bezier_ready",
+            "rail_custom_ready", "corner_before", "corner_railed", "corner_closed", "home"):
         texts = [(prop.name, prop.translation_context), (prop.description, "*")]
         if prop.type == 'ENUM':
             texts += [(item.name, prop.translation_context) for item in prop.enum_items]

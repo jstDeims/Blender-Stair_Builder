@@ -15,7 +15,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.environ.get("STAIR_SRC") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import stair_builder
-from stair_builder import layout, sweep
+from stair_builder.models import layout, paths
 
 OUT = sys.argv[-1]
 failures = []
@@ -165,6 +165,25 @@ def mesh_matches(obj):
 ARROWS = {"margin_end": "end_wall"}
 
 
+def step_pixels(obj):
+    """How far on screen one step of the stair is, along its chevron."""
+    origin, direction = layout.handles(obj.stair)["steps"]
+    matrix = obj.matrix_world
+    return (px(matrix @ (origin + direction)) - px(matrix @ origin)).length
+
+
+def show_stairs_tab(area):
+    """Open the tab of the add-on in the sidebar of an area."""
+    region = next(r for r in area.regions if r.type == 'UI')
+    try:
+        region.active_panel_category = "Stairs"
+    except AttributeError:
+        # Read-only in newer versions: click the tab, the one under Item, Tool, View and Animation.
+        tab = Vector((area.x + area.width - 14, area.y + area.height - 290))
+        yield from drag([tab, tab])
+    yield 0.3
+
+
 def grips(obj):
     """name -> (screen position of the handle, screen direction to drag it, property)."""
     stair, matrix, size = obj.stair, obj.matrix_world, gizmo_size()
@@ -176,13 +195,10 @@ def grips(obj):
 
     for name, (origin, direction) in layout.handles(stair).items():
         if name == "steps":
-            with_column = stair.shape == 'CIRCULAR' and stair.use_column
-            at = matrix @ origin
-            if with_column:
-                at.z += max(stair.column_top, 0.0)
-            up = towards(at, at + Vector((0, 0, 1)))
-            if up:
-                found[name] = (px(at) + up * size * (2 if with_column else 1), Vector((1, 0)), "steps")
+            # A chevron that points the way the steps go on.
+            along = towards(matrix @ origin, matrix @ origin + matrix.to_3x3() @ direction)
+            if along:
+                found[name] = (px(matrix @ origin) + along * size * 0.26, along, "steps")
             continue
         prop = ARROWS.get(name, name)
         value = getattr(stair, prop)
@@ -191,9 +207,9 @@ def grips(obj):
         at = matrix @ (origin + direction * value)
         along = towards(at, at + matrix.to_3x3() @ direction)
         if along:
-            found[name] = (px(at) + along * size * 0.9, along, prop)
+            found[name] = (px(at) + along * size * 0.18, along, prop)
 
-    if stair.shape == 'STRAIGHT':
+    if stair.shape in ('STRAIGHT', 'CORNER'):
         return found
     points = {k: matrix @ p for k, p in layout.points(stair).items()}
     route = layout.path(stair)
@@ -209,7 +225,7 @@ def grips(obj):
                 tip = points[end] + matrix.to_3x3() @ Vector((*getattr(stair, end + "_handle"), 0))
                 found[end + "_handle"] = (px(tip), Vector((0.5, 0.8)), end + "_handle")
             else:
-                half = sweep.ArcPath(stair.length, stair.width, stair.curvature).angle / 2
+                half = paths.ArcPath(stair.length, stair.width, stair.curvature).angle / 2
                 a = (half + math.pi if end == "start" else -half) + getattr(stair, end + "_bend")
                 out = Vector((math.cos(a), math.sin(a)))
                 found[end + "_bend"] = (px(points[end]) + out * size * 1.5,
@@ -223,10 +239,10 @@ def grips(obj):
         found["ring"] = (px(spot), towards(matrix.translation, spot) or Vector((1, 0)), "inner_radius")
     if layout.effective_base(stair) == 'SLAB':
         s = min(stair.margin_start, route.length)
-        at = matrix @ Vector((*route.at(s, stair.width / 2), 0))
+        at = matrix @ Vector((*route.at(s, layout.margin_edge(stair)), 0))
         along = towards(at, at + Vector((*route.direction(s), 0)))
         if along:
-            found["margin_start"] = (px(at) + along * size * 0.85, along, "margin_start")
+            found["margin_start"] = (px(at) + along * size * 0.18, along, "margin_start")
     return found
 
 

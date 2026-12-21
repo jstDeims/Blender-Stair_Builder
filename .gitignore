@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.zip
+
+# Installers and private notes stay out of GitHub
+Builds/
+PENDIENTES_1.9.0.md

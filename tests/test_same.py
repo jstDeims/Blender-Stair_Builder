@@ -14,7 +14,7 @@ import bpy
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import stair_builder
-from stair_builder import layout, properties
+from stair_builder.models import layout, mesh as meshes
 
 folder = os.path.join(sys.argv[-1], "stair_builder")
 spec = importlib.util.spec_from_file_location("other_builder", os.path.join(folder, "__init__.py"),
@@ -22,6 +22,9 @@ spec = importlib.util.spec_from_file_location("other_builder", os.path.join(fold
 other = importlib.util.module_from_spec(spec)
 sys.modules["other_builder"] = other
 spec.loader.exec_module(other)
+# Versions up to 1.10.2 kept every module at the top of the package.
+nested = os.path.isdir(os.path.join(folder, "models"))
+other_layout = importlib.import_module("other_builder.models.layout" if nested else "other_builder.layout")
 
 stair_builder.register()
 bpy.ops.mesh.stair_add()
@@ -31,7 +34,7 @@ random.seed(4)
 r = random.uniform
 count = worst = 0
 for shape, base, _ in itertools.product(('STRAIGHT', 'CURVED', 'CIRCULAR'), ('SLAB', 'INVERTED', 'SOLID'), range(150)):
-    with properties.batch(stair):
+    with meshes.batch(stair):
         for key, value in dict(
                 shape=shape, base_type=base, length=r(0.3, 8), height=r(0.2, 5), width=r(0.2, 3), offset=r(0, 1),
                 steps=random.randint(1, 25), smoothness=random.randint(1, 7), margin_start=r(0, 2),
@@ -41,13 +44,13 @@ for shape, base, _ in itertools.product(('STRAIGHT', 'CURVED', 'CIRCULAR'), ('SL
                 inner_radius=r(0, 3), sweep=r(0.2, 20), start_angle=r(-3, 3), reverse=random.random() < 0.5,
                 use_column=random.random() < 0.5, column_auto=random.random() < 0.5).items():
             setattr(stair, key, value)
-    (va, fa), (vb, fb) = layout.build(stair), other.layout.build(stair)
+    (va, fa), (vb, fb) = layout.build(stair), other_layout.build(stair)
     label = {k: getattr(stair, k) for k in ("shape", "base_type", "bezier", "steps")}
     assert fa == fb and len(va) == len(vb), label
     worst = max(worst, max(math.dist(a, b) for a, b in zip(va, vb)))
     assert worst < 1e-3, (label, worst)
     if shape == 'CURVED' and stair.bezier:
-        one, two = layout.path(stair), other.layout.path(stair)
+        one, two = layout.path(stair), other_layout.path(stair)
         assert one.crosses(stair.width) == two.crosses(stair.width), label
     # What reaches Blender is what from_pydata would make
     plain = bpy.data.meshes.new("plain")

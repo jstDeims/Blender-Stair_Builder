@@ -11,7 +11,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim_common import (difference, drag, expect, failures, fingerprint, first_click, grips, log,
+from sim_common import (show_stairs_tab, step_pixels, difference, drag, expect, failures, fingerprint, first_click, grips, log,
                         look, mesh_matches, parameters, override, px, run, send, setup_scene, shot,
                         stair_builder, until, view)
 
@@ -33,6 +33,10 @@ VIEWS = {
             "end_bend", "start_handle", "end_handle", "margin_start", "start_x", "start_y", "end_x", "end_y"},
     "FRONT": {"height", "offset", "steps", "margin_end", "column_top", "column_bottom", "start_z", "end_z"},
 }
+if SECTION in ("curved", "bezier", "circular"):
+    # Seen from the side, its chevron lies under the end of the stair, which gets the click.
+    VIEWS["FRONT"] = VIEWS["FRONT"] - {"steps"}
+    VIEWS["TOP"] = VIEWS["TOP"] | {"steps"}
 
 
 def obj():
@@ -41,7 +45,7 @@ def obj():
 
 def apply(values, name=None):
     target = bpy.data.objects[name or NAME]
-    with stair_builder.properties.batch(target.stair):
+    with stair_builder.models.mesh.batch(target.stair):
         for key, value in values.items():
             setattr(target.stair, key, value)
 
@@ -69,6 +73,9 @@ def face(which):
 
 def change(name, pixels=34, cancel=False):
     at, along, _ = grips(obj())[name]
+    if name == "steps" and pixels:
+        # Three steps' worth, wherever the camera is.
+        pixels = 3.0 * step_pixels(obj())
     yield from drag([at, at + along * pixels], cancel=cancel)
 
 
@@ -324,7 +331,7 @@ RESET = 122  # row of the reset button, as in PANEL
 
 def press_reset(times=1):
     area = view()[1]
-    at = Vector((area.x + 860, area.y + area.height - RESET))
+    at = Vector((area.x + 775, area.y + area.height - RESET))
     send('MOUSEMOVE', 'NOTHING', at + Vector((3, 0)))
     yield 0.1
     send('MOUSEMOVE', 'NOTHING', at)
@@ -363,7 +370,7 @@ def reset_section():
     area = view()[1]
     area.spaces.active.show_region_ui = True
     yield 0.5
-    next(r for r in area.regions if r.type == 'UI').active_panel_category = "Stairs"
+    yield from show_stairs_tab(area)
     face('FRONT')
     for which in SETUPS:
         apply(SETUPS[which])
@@ -499,20 +506,19 @@ def plan_name(plan, i):
     return str(steps[i]) if i < len(steps) else "?"
 
 
-# Rows of the panel, in pixels below the reset button at the default size, plus 97.
-# kind: "number" types a value, "menu" picks the next item, "check" clicks.
+# Rows of the panel, in pixels below the top of the area minus 25. Only the section of the
+# dimensions is open: the others start closed and hold the same kinds of field.
+# kind: "number" types a value, "check" clicks.
 PANEL = {
-    "flat": {"shape": (122, "menu"), "base_type": (144, "menu")},
-    "curved": {"length": (166, "number"), "bezier": (188, "check"), "curvature": (210, "number"),
-               "start_bend": (232, "number"), "end_bend": (254, "number"), "height": (276, "number"),
-               "width": (298, "number"), "offset": (320, "number"), "steps": (342, "number"),
-               "smoothness": (364, "number"), "margin_start": (386, "number"), "end_wall": (408, "number")},
-    "bezier": {"bezier": (188, "check"), "start_handle": (210, "number"), "end_handle": (272, "number")},
-    "circular": {"shape": (122, "menu"), "curved_base": (144, "menu"), "inner_radius": (166, "number"),
-                 "turns": (188, "number"), "pitch": (210, "number"), "start_angle": (232, "number"),
-                 "reverse": (254, "check"), "use_column": (430, "check"), "column_auto": (452, "check"),
-                 "column_radius": (474, "number"), "column_segments": (496, "number"),
-                 "column_top": (518, "number"), "column_bottom": (540, "number")},
+    "flat": {"length": (302, "number"), "height": (324, "number"), "width": (346, "number"),
+             "offset": (368, "number"), "steps": (390, "number")},
+    "curved": {"length": (302, "number"), "bezier": (324, "check"), "curvature": (346, "number"),
+               "start_bend": (368, "number"), "end_bend": (390, "number"), "height": (412, "number"),
+               "width": (434, "number"), "offset": (456, "number"), "steps": (478, "number"),
+               "smoothness": (500, "number")},
+    "bezier": {"bezier": (324, "check"), "start_handle": (346, "number"), "end_handle": (408, "number")},
+    "circular": {"inner_radius": (302, "number"), "turns": (324, "number"), "pitch": (346, "number"),
+                 "start_angle": (368, "number"), "reverse": (390, "check")},
 }
 
 
@@ -520,7 +526,7 @@ def panel_section():
     _, area, _ = view()
     area.spaces.active.show_region_ui = True
     yield 0.5
-    next(r for r in area.regions if r.type == 'UI').active_panel_category = "Stairs"
+    yield from show_stairs_tab(area)
     for which, rows in PANEL.items():
         if ONLY_VIEW and which != ONLY_VIEW:
             continue
@@ -529,7 +535,7 @@ def panel_section():
             push()
             yield 0.3
             area = view()[1]
-            at = Vector((area.x + (821 if kind == "check" else 880), area.y + area.height - row - 25))
+            at = Vector((area.x + (830 if kind == "check" else 880), area.y + area.height - row - 25))
             before = fingerprint()
             changed = lambda: fingerprint() != before
             send('MOUSEMOVE', 'NOTHING', at + Vector((3, 0)))

@@ -27,6 +27,12 @@ CASES = {
     "al limite": dict(ARC, length=1.5, width=2, start_bend=1.5, end_bend=1.5),
     "bezier": dict(ARC, bezier=True, start_handle=(1, 2), end_handle=(-1, 2)),
     "circular": dict(shape='CIRCULAR', inner_radius=1.2, width=1, height=3, sweep=0.7 * TURN, use_column=True),
+    "plana baranda": dict(shape='STRAIGHT', length=4, height=3, width=1, use_railing=True, rail_posts=20),
+    "arco baranda": dict(ARC, use_railing=True, rail_posts=20),
+    "circular baranda": dict(shape='CIRCULAR', inner_radius=1.2, width=1, height=3, sweep=0.7 * TURN,
+                             use_column=True, use_railing=True, rail_posts=20),
+    "concentrica": dict(shape='CORNER', length=1.5, width=0.8, height=1.0, corner_angle=TURN,
+                        corner_segments=32),
 }
 SIZES = {"normal": dict(steps=12, smoothness=4), "extrema": dict(steps=200, smoothness=16)}
 spent = {}
@@ -82,14 +88,14 @@ def times(work, count=15):
 
 def script():
     handles = stair_builder
-    arrow_handle = getattr(handles, "arrow_handle", None)
+    arrow_handle = handles.ui.gizmos.arrow
     for cls, names in (
             *([(arrow_handle.STAIR_GT_arrow, ("modal",))] if arrow_handle else []),
-            (handles.step_handle.STAIR_GT_count, ("modal",)), (handles.point_handle.STAIR_GT_point, ("modal",)),
-            (handles.path_handle.STAIR_GT_path, ("modal",)), (handles.angle_handle.STAIR_GT_angle, ("modal",)),
-            (handles.drag_handles.STAIR_GT_bezier, ("modal",)),
-            (handles.drag_handles.STAIR_GT_ring, ("modal", "draw", "draw_select")),
-            (handles.gizmos.STAIR_GGT_handles, ("draw_prepare",)), (handles.ui.STAIR_PT_panel, ("draw",))):
+            (handles.ui.gizmos.step.STAIR_GT_count, ("modal",)), (handles.ui.gizmos.point.STAIR_GT_point, ("modal",)),
+            (handles.ui.gizmos.path.STAIR_GT_path, ("modal",)), (handles.ui.gizmos.angle.STAIR_GT_angle, ("modal",)),
+            (handles.ui.gizmos.bezier.STAIR_GT_bezier, ("modal",)),
+            (handles.ui.gizmos.ring.STAIR_GT_ring, ("modal", "draw", "draw_select")),
+            (handles.ui.gizmos.group.STAIR_GGT_handles, ("draw_prepare",)), (handles.ui.panel.STAIR_PT_panel, ("draw",))):
         for name in names:
             timed(cls, name)
     calls = [0]
@@ -105,7 +111,8 @@ def script():
     yield 1.0
     yield from first_click()
     space = next(a for a in bpy.context.window_manager.windows[0].screen.areas if a.type == 'VIEW_3D').spaces.active
-    space.show_region_ui = True
+    # Blender 4.2 crashes in redraw_timer with the sidebar open, with or without add-ons.
+    space.show_region_ui = bpy.app.version >= (4, 3, 0)
     yield 0.3
     result = {"redraw": {}, "arrows": {}, "drags": {}, "memory": {}}
     for case, values in CASES.items():
@@ -115,13 +122,13 @@ def script():
 
             def reset():
                 stair = obj().stair
-                with stair_builder.properties.batch(stair):
-                    for key, value in {**values, **detail, "offset": 0.3, "margin_start": 0.3}.items():
+                with stair_builder.models.mesh.batch(stair):
+                    for key, value in {"use_railing": False, **values, **detail, "offset": 0.3, "margin_start": 0.3}.items():
                         setattr(stair, key, value)
                 obj().matrix_basis.identity()
 
             reset()
-            look('TOP', (1.5, 0.3, 0) if case != "circular" else (0, 0, 0), 11)
+            look('TOP', (1.5, 0.3, 0) if "circular" not in case and case != "concentrica" else (0, 0, 0), 11)
             yield 0.2
             spent.clear()
             calls[0] = 0
@@ -134,7 +141,8 @@ def script():
             result["redraw"][label] = {"total": with_handles, "sin gizmos": without, "partes": parts, "path() por redibujado": paths}
 
             for arrow in layout.handles(stair):
-                if arrow == "steps":
+                if arrow in ("steps", "corner_segments", "rail_count", "rail_posts", "rail_segments"):
+                    # Counts have no value in world units to move.
                     continue
                 prop = "handle_" + arrow
 
@@ -160,7 +168,7 @@ def script():
                 if modal:
                     result["drags"][f"{label} {grip}"] = [
                         round(statistics.median(modal[0]), 2), round(max(modal[0]), 2), len(modal[0])]
-                elif arrow_handle:
+                else:
                     log("no drag", label, grip)
             reset()
             look('FRONT', (1.5, 0.3, 1.5), 15)
@@ -179,8 +187,8 @@ def script():
     # 500 changes in a row, with redraws: does memory or time grow?
     for case in ("bezier", "circular"):
         stair = obj().stair
-        with stair_builder.properties.batch(stair):
-            for key, value in {**CASES[case], **SIZES["normal"]}.items():
+        with stair_builder.models.mesh.batch(stair):
+            for key, value in {"use_railing": False, **CASES[case], **SIZES["normal"]}.items():
                 setattr(stair, key, value)
         yield 0.3
         marks, pace = [memory()], []

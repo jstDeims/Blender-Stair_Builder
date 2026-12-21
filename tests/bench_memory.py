@@ -20,7 +20,7 @@ VARIANT = sys.argv[-2]
 def script():
     name = setup_scene()
     stair = bpy.data.objects[name].stair
-    with stair_builder.properties.batch(stair):
+    with stair_builder.models.mesh.batch(stair):
         for key, value in {**CASES["bezier"], **SIZES["normal"]}.items():
             setattr(stair, key, value)
     if VARIANT == "nogizmo":
@@ -30,7 +30,7 @@ def script():
         shapes = []
         for i in range(10):
             stair.width = 1 + i * 0.01
-            shapes.append(stair_builder.layout.build(stair))
+            shapes.append(stair_builder.models.layout.build(stair))
         bpy.data.objects.remove(bpy.data.objects[name])
         mesh = bpy.data.meshes.new("plain")
         bpy.context.collection.objects.link(bpy.data.objects.new("plain", mesh))

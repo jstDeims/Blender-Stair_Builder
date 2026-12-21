@@ -1,14 +1,13 @@
-"""Arrow that edits one measurement along its direction.
+"""Grip on a face that edits one measurement by pulling it along its direction.
 
 The built-in arrow gizmo leaves no undo step, so undoing it also lost the change
 made before. This one adds a single step on release, and none if nothing changed.
 """
 import bpy
 
-from . import mouse
-from .point_handle import _arrow
+from ...controllers import drag, mouse
+from .shapes import grip
 
-LENGTH = 1.25  # in screen-sized units
 SLOW = 0.05  # how much of the movement counts while Shift is held
 
 
@@ -18,7 +17,7 @@ class STAIR_GT_arrow(bpy.types.Gizmo):
     __slots__ = ("shape", "name", "initial", "wanted", "last", "anchor", "axis", "moved")
 
     def setup(self):
-        self.shape = self.new_custom_shape('TRIS', _arrow(0.0, LENGTH))
+        self.shape = self.new_custom_shape('TRIS', grip())
 
     def draw(self, context):
         self.draw_custom_shape(self.shape)
@@ -51,12 +50,9 @@ class STAIR_GT_arrow(bpy.types.Gizmo):
 
     def exit(self, context, cancel):
         stair = context.active_object.stair
-        if cancel:
-            setattr(stair, self.name, self.initial)
-        elif getattr(stair, self.name) != self.initial:
-            label = stair.bl_rna.properties[self.name].name or "Margin"
-            bpy.ops.ed.undo_push(message="Stair " + label)
-        context.area.tag_redraw()
+        label = stair.bl_rna.properties[self.name].name or "Margin"
+        drag.finish(context, cancel, lambda: setattr(stair, self.name, self.initial),
+                    getattr(stair, self.name) != self.initial, "Stair " + label)
 
 
 def register():

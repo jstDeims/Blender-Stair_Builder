@@ -3,9 +3,14 @@
 The stair runs along +X, rises along +Z and is centered on Y. A side profile is
 built in the XZ plane and extruded across the width.
 """
+import math
 
 MIN_THICKNESS = 0.01
 EPSILON = 1e-6
+MAX_STEPS = 200
+MIN_LENGTH = 0.1
+MIN_HEIGHT = 0.05
+FULL_TURN = 2.0 * math.pi
 
 SLAB = 'SLAB'
 INVERTED = 'INVERTED'
@@ -17,15 +22,20 @@ def base_lift(offset, base_type):
     return offset if base_type == SOLID else max(offset, MIN_THICKNESS)
 
 
+def clamp_margin_end(margin_end, lift, height):
+    """`margin_end` is relative to the offset: -lift reaches the top of the stair."""
+    return min(max(margin_end, -lift), height)
+
+
 def build_profile(length, height, offset, steps, base_type,
-                  margin_start=0.0, margin_end=0.0):
+                  margin_start=0.0, margin_end=0.0, start_drop=0.0):
     """Return the closed side profile as (x, z) points, clockwise seen from -Y."""
     run = length / steps
     rise = height / steps
     lift = base_lift(offset, base_type)
 
     # Walking surface: riser, then tread, for every step.
-    points = [(0.0, 0.0)]
+    points = [(0.0, -start_drop)]
     for i in range(steps):
         z = lift + (i + 1) * rise
         points.append((i * run, z))
@@ -49,11 +59,10 @@ def build_profile(length, height, offset, steps, base_type,
     else:
         # Wall down the far end, ramp, then a flat base back to the start.
         start = min(max(margin_start, 0.0), length)
-        # margin_end is relative to the offset: -lift reaches the top of the stair.
-        end = min(max(margin_end, -lift), height)
+        end = clamp_margin_end(margin_end, lift, height)
         points.append((length, height - end))
-        points.append((start, 0.0))
-        points.append((0.0, 0.0))
+        points.append((start, -start_drop))
+        points.append((0.0, -start_drop))
     return _simplify(points)
 
 
@@ -84,10 +93,10 @@ def _simplify(points):
 
 
 def build_mesh(length, width, height, offset, steps, base_type,
-               margin_start=0.0, margin_end=0.0):
+               margin_start=0.0, margin_end=0.0, start_drop=0.0):
     """Return (vertices, faces) of a closed mesh with outward normals."""
     profile = build_profile(length, height, offset, steps, base_type,
-                            margin_start, margin_end)
+                            margin_start, margin_end, start_drop)
     count = len(profile)
     half = width / 2.0
 

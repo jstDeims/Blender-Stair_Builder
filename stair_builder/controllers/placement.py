@@ -3,8 +3,9 @@ import math
 
 from mathutils import Matrix, Quaternion, Vector
 
-from . import layout, sweep
-from .properties import MIN_HEIGHT, MIN_LENGTH, batch
+from ..models import layout, paths
+from ..models.geometry import MIN_HEIGHT, MIN_LENGTH
+from ..models.mesh import batch
 
 SAVED = ("length", "height", "curvature", "inner_radius", "start_angle", "sweep", "steps")
 
@@ -40,7 +41,7 @@ class Drag:
 
     def move(self, name, target):
         """Take the point `name` to `target`, in world space."""
-        if self.obj.stair.shape == sweep.CIRCULAR:
+        if self.obj.stair.shape == paths.CIRCULAR:
             self._move_circular(name, self.world.inverted_safe() @ target)
         else:
             self._move_curved(name, target)
@@ -87,7 +88,7 @@ class Drag:
             # Closest angle to the last one, so that going around adds turns.
             wanted = sign * (end - math.atan2(point.y, point.x))
             self.sweep += math.remainder(wanted - self.sweep, 2.0 * math.pi)
-        limited = min(max(self.sweep, sweep.MIN_SWEEP), sweep.MAX_TURNS * 2.0 * math.pi)
+        limited = min(max(self.sweep, paths.MIN_SWEEP), paths.MAX_TURNS * 2.0 * math.pi)
         with batch(stair):
             stair.sweep = limited
             stair.start_angle = math.remainder(end - sign * limited, 2.0 * math.pi)
